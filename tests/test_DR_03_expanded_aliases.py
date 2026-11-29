@@ -58,12 +58,15 @@ def test_versioned_alias_mapping_and_confidence(raw, expected, field):
     assert result.raw == (value[0] if isinstance(value, list) else raw)
 
 
-@pytest.mark.parametrize("raw", [
-    "BSD License", "GPL License", "Apache License", "GNU General Public License (GPL)",
-    "GNU Library or Lesser General Public License (LGPL)",
+@pytest.mark.parametrize("raw,expected", [
+    ("BSD License", "BSD-3-Clause"),
+    ("GPL License", "GPL-2.0-or-later"),
+    ("Apache License", "Apache-2.0"),
+    ("GNU General Public License (GPL)", "GPL-2.0-or-later"),
+    ("GNU Library or Lesser General Public License (LGPL)", "LGPL-2.1-or-later"),
 ])
-def test_unspecified_versions_stay_unknown(raw):
-    """DR-03: BSD 조항 수·GPL 버전이 없는 일반 명칭을 임의로 확정하지 않는다."""
+def test_unspecified_versions_are_estimated(raw, expected):
+    """FR-LIC-08: 방식 C에 등록된 조항·버전 미지정 명칭은 추정한다."""
     result = identify("pkg", {"license": raw})
-    assert result.options is None
-    assert (result.confidence, result.raw) == ("미상", raw)
+    assert result.options == (frozenset({expected}),)
+    assert (result.confidence, result.raw) == ("추정", raw)

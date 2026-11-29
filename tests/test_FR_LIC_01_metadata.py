@@ -101,10 +101,15 @@ class MetadataResolutionTests(unittest.TestCase):
         result = self.resolver.resolve({"classifiers": ["License :: OSI Approved", MIT_CLASSIFIER, MIT_CLASSIFIER]})
         self.assertEqual((result.identifier, result.confidence), ("MIT", "추정"))
 
-    def test_ambiguous_generic_license_names_are_unknown(self):
-        for value in ("BSD License", "GPL License", "Apache License"):
+    def test_registered_generic_license_names_are_estimated(self):
+        for value, expected in (
+            ("BSD License", "BSD-3-Clause"),
+            ("GPL License", "GPL-2.0-or-later"),
+            ("Apache License", "Apache-2.0"),
+        ):
             with self.subTest(value=value):
-                self.assertEqual(self.resolver.resolve({"license": value}).confidence, "미상")
+                result = self.resolver.resolve({"license": value})
+                self.assertEqual((result.identifier, result.confidence), (expected, "추정"))
 
     def test_case_insensitive_standard_ids_and_official_names(self):
         self.assertEqual(self.resolver.resolve({"license": "apache-2.0"}).identifier, "Apache-2.0")

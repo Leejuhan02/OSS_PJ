@@ -45,7 +45,7 @@ def test_mixed_operands_normalization_and_deduplication(raw, choices):
 
 
 @pytest.mark.parametrize("raw", [
-    "BSD License OR MIT", "BSD 3-Clause AND Unknown terms", "BSD 3-Clause OR",
+    "Unknown License OR MIT", "BSD 3-Clause AND Unknown terms", "BSD 3-Clause OR",
     "BSD 3-Clause WITH Unknown-exception", "(BSD 3-Clause OR MIT)",
     "BSD 3-Clause AND (MIT OR Apache-2.0)", "ISC License (ISCL) AND ()",
     "ISC License (ISCL OR MIT", "ISC License (ISCL) OR MIT)",

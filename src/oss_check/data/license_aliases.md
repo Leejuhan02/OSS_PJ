@@ -13,7 +13,7 @@ rfc3987의 `license_expression`은 없고 `license`는 `GNU GPLv3+`임. 기존 �
 
 ## 공식 classifier·버전 명시 표기
 
-[PyPI 공식 classifier 목록](https://pypi.org/classifiers/)의 버전 있는 GNU 표기를 추가함. 버전이 없는 `GNU General Public License (GPL)`, `GNU Library or Lesser General Public License (LGPL)`은 대상 버전을 추측하지 않음.
+[PyPI 공식 classifier 목록](https://pypi.org/classifiers/)의 버전 있는 GNU 표기를 기존 사전에 추가함.
 
 | 추가한 이름 묶음 | 대상 ID·기준 |
 |---|---|
@@ -30,7 +30,8 @@ rfc3987의 `license_expression`은 없고 `license`는 `GNU GPLv3+`임. 기존 �
 ## 해석·검증 규칙
 
 - `or later`가 등록된 이름 안에 있으면 하나의 피연산자로 먼저 인식하고, 이름 밖의 AND/OR/WITH만 해석함. 원문은 그대로 남김.
-- classifier에서만 얻은 결과는 추정, expression/license에서 식별하면 확실이라는 기존 계약을 유지함.
-- `BSD License`, `GPL License`, `Apache License` 등 모호한 이름은 계속 미상으로 남김.
+- classifier에서 식별한 결과와 추정 별칭을 사용한 결과는 「추정」으로 기록함. 그 외 `license_expression` 또는 `license`에서 식별한 결과는 「확실」임.
+- 2026-11-28 합의한 [BSD 처리 방침](../../../docs/참고/02_BSD_사전처리_방침.md)과 [별칭 확충 목록](../../../docs/참고/03_별칭사전_확충목록.md)을 근거로 `BSD License`, `GPL License`, `Apache License` 등 모호한 표기 23개를 추정 사전에 등록함. 이 목록은 2026-11-28에 수집한 PyPI 상위 15,000개 중 응답 14,989건을 바탕으로 작성함.
+- `BSD-like`처럼 후보 ID를 정할 수 없는 표기는 미상으로 처리함. `Public Domain`은 판정 규칙에 예외가 먼저 반영되어야 사전에 추가할 수 있음.
 - 전체 별칭을 기존 FR-LIC-07 피연산자·공백/대소문자 회귀 테스트로 확인함. 추가 22개는 각 3개 필드의 버전·신뢰 수준을 고정된 기대값과 비교함.
 - AT-1 3단계는 R2 회귀 테스트 `tests/test_FR_LIC_04_rfc3987.py`에서 웹·CLI·결정 ID까지 확인함. Docker 재실행과 실제 네트워크 시간 측정은 실행 환경 담당의 별도 확인 범위임.

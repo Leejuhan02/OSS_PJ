@@ -60,6 +60,10 @@ class LicenseResolver:
         directory = data_dir if data_dir is not None else bundled
         catalog = json.loads((directory / "spdx_licenses.json").read_text(encoding="utf-8"))
         aliases = json.loads((directory / "license_aliases.json").read_text(encoding="utf-8"))
+        estimated_path = directory / "license_aliases_estimated.json"
+        estimated_aliases = (
+            json.loads(estimated_path.read_text(encoding="utf-8")) if estimated_path.is_file() else {}
+        )
         exception_path = directory / "spdx_exceptions.json"
         # 기존 별칭 교체용 데이터 디렉터리는 라이선스·별칭 두 파일만 있어도 된다.
         if data_dir is not None and not exception_path.is_file():
@@ -81,7 +85,14 @@ class LicenseResolver:
                 self._names[name] = None  # 같은 이름의 다른 라이선스는 추측하지 않는다.
             else:
                 self._names[name] = identifier
-        self._aliases: dict[str, str] = {}
+        self._aliases = self._load_aliases(aliases)
+        self._estimated_aliases = self._load_aliases(estimated_aliases)
+        overlap = self._aliases.keys() & self._estimated_aliases.keys()
+        if overlap:
+            raise ValueError(f"기존 별칭과 추정 별칭에 함께 등록된 이름입니다: {', '.join(sorted(overlap))}")
+
+    def _load_aliases(self, aliases: dict[str, str]) -> dict[str, str]:
+        normalized_aliases: dict[str, str] = {}
         for name, target in aliases.items():
             identifier = self._identifiers.get(target.casefold())
             if identifier is None and re.fullmatch(r"LicenseRef-[A-Za-z0-9.-]+", target):
@@ -89,45 +100,60 @@ class LicenseResolver:
             if identifier is None:
                 raise ValueError(f"별칭의 SPDX 식별자가 유효하지 않습니다: {target}")
             normalized = normalize_license_name(name)
-            if normalized in self._aliases and self._aliases[normalized] != identifier:
+            if normalized in normalized_aliases and normalized_aliases[normalized] != identifier:
                 raise ValueError(f"서로 다른 라이선스를 가리키는 별칭입니다: {name}")
             if normalized in self._identifiers and self._identifiers[normalized] != identifier:
                 raise ValueError(f"SPDX 식별자를 다른 라이선스로 바꾸는 별칭입니다: {name}")
-            self._aliases[normalized] = identifier
+            normalized_aliases[normalized] = identifier
+        return normalized_aliases
 
-    def _convert(self, value: str, *, first_line: bool = True) -> str | None:
-        normalized = normalize_license_name(value, first_line=first_line)
+    def _convert(self, value: str) -> tuple[str, bool] | None:
+        """식별자와 추정 별칭 사용 여부를 반환한다."""
+        normalized = normalize_license_name(value, first_line=False)
         if normalized in self._identifiers:
-            return self._identifiers[normalized]
+            return self._identifiers[normalized], False
         if re.fullmatch(r"licenseref-[a-z0-9.-]+", normalized):
             # 사용자 정의 식별자는 그대로 유지해 R3에서 독점 여부를 판정하게 한다.
             reference = re.search(r"licenseref-([a-z0-9.-]+)", value, flags=re.IGNORECASE)
-            return "LicenseRef-" + reference.group(1)
-        return self._aliases.get(normalized) or self._names.get(normalized)
+            return "LicenseRef-" + reference.group(1), False
+        identifier = self._aliases.get(normalized) or self._names.get(normalized)
+        if identifier is not None:
+            return identifier, False
+        identifier = self._estimated_aliases.get(normalized)
+        return (identifier, True) if identifier is not None else None
 
-    def _canonicalize_named_terms(self, text: str) -> str:
+    def _canonicalize_named_terms(self, text: str) -> tuple[str, bool]:
         """FR-LIC-07: 이름 속 or later 등을 실제 연산자로 나누기 전에 보호한다."""
         text = re.sub(r"https?://[^\s<>\)\]]+", "", text, flags=re.IGNORECASE)
-        names = self._names | self._aliases
-        for name, identifier in sorted(names.items(), key=lambda item: len(item[0]), reverse=True):
-            if identifier is None or not re.search(r"\b(?:AND|OR|WITH)\b", name, re.IGNORECASE):
+        names = self._names | self._aliases | self._estimated_aliases
+        estimated = False
+        for name in sorted(names, key=len, reverse=True):
+            if not re.search(r"\b(?:AND|OR|WITH)\b", name, re.IGNORECASE):
                 continue
+            conversion = self._convert(name)
+            if conversion is None:
+                continue
+            identifier, term_estimated = conversion
             spelling = r"\s+".join(re.escape(word) for word in name.split())
             # 이름 전체가 피연산자 경계까지 일치해야 하며 원문(raw)은 바꾸지 않는다.
             pattern = rf"(?<!\S){spelling}(?:\s+licen[cs]e)?(?=\s+(?:AND|OR|WITH)\b|\s*$)"
-            text = re.sub(pattern, identifier, text, flags=re.IGNORECASE)
-        return text
+            text, matches = re.subn(pattern, identifier, text, flags=re.IGNORECASE)
+            estimated |= term_estimated and matches > 0
+        return text, estimated
 
-    def _expression(self, value: str, *, first_line: bool) -> tuple[frozenset[str], ...] | None:
+    def _expression(
+        self, value: str, *, first_line: bool
+    ) -> tuple[tuple[frozenset[str], ...], bool] | None:
         """FR-LIC-05·06: WITH → AND → OR 우선순위로 선택지를 구성한다."""
         text = value.strip()
         if first_line:
             text = text.splitlines()[0] if text else ""
         # 공식 이름의 'or later' 등은 전체 이름이 일치하면 단일 ID로 보존한다.
-        identifier = self._convert(text, first_line=False)
-        if identifier is not None:
-            return (frozenset({identifier}),)
-        text = self._canonicalize_named_terms(text)
+        conversion = self._convert(text)
+        if conversion is not None:
+            identifier, estimated = conversion
+            return (frozenset({identifier}),), estimated
+        text, estimated = self._canonicalize_named_terms(text)
         operator = r"(?<!\S)(?:AND|OR|WITH)(?!\S)"
         if not re.search(operator, text, flags=re.IGNORECASE):
             return None
@@ -143,17 +169,19 @@ class LicenseResolver:
                     if re.search(r"\(\s*\)", parts[0]):
                         return None
                     name = normalize_license_name(parts[0], first_line=False)
-                    if name not in self._aliases and name not in self._names:
+                    if name not in self._aliases and name not in self._names and name not in self._estimated_aliases:
                         return None
-                identifier = self._convert(parts[0], first_line=False)
-                if identifier is None:
+                conversion = self._convert(parts[0])
+                if conversion is None:
                     return None
                 if len(parts) == 2 and parts[1].strip().casefold() not in self._exceptions:
                     return None
+                identifier, term_estimated = conversion
+                estimated |= term_estimated
                 identifiers.add(identifier)
             choices.append(frozenset(identifiers))
         # [강의] dict: 삽입 순서를 유지하면서 같은 동시 적용 집합을 중복 제거한다.
-        return tuple(dict.fromkeys(choices))
+        return tuple(dict.fromkeys(choices)), estimated
 
     def resolve(self, metadata: Mapping[str, object]) -> LicenseResolution:
         """PyPI 응답의 info 객체를 받는다. 첫 변환 성공 단계에서 반환한다."""
@@ -166,10 +194,12 @@ class LicenseResolver:
             evidence.append(LicenseEvidence(source, raw))
             if source == "license" and len(raw) > 200:
                 continue
-            options = self._expression(raw, first_line=source == "license")
-            if options is not None:
+            expression = self._expression(raw, first_line=source == "license")
+            if expression is not None:
+                options, estimated = expression
                 identifier = next(iter(options[0])) if len(options) == 1 and len(options[0]) == 1 else None
-                return LicenseResolution(identifier, "확실", source, raw, tuple(evidence), options)
+                confidence = "추정" if estimated else "확실"
+                return LicenseResolution(identifier, confidence, source, raw, tuple(evidence), options)
 
         raw_classifiers = metadata.get("classifiers")
         if isinstance(raw_classifiers, (list, tuple)):
@@ -185,10 +215,11 @@ class LicenseResolver:
                 # 이 범주 자체는 특정 라이선스가 아니다.
                 if len(parts) == 2 and parts[1] == "OSI Approved":
                     continue
-                identifier = self._convert(parts[-1], first_line=False)
-                if identifier is None:
+                conversion = self._convert(parts[-1])
+                if conversion is None:
                     unresolved = True
                 else:
+                    identifier, _ = conversion
                     identifiers.add(identifier)
             # 복수 후보에서 임의로 MIT 등을 고르면 위험하므로 아직은 미상으로 남긴다.
             if len(identifiers) == 1 and not unresolved:

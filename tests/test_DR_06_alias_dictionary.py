@@ -1,4 +1,4 @@
-"""DR-06: 명시적 BSD 표기와 우선 C1을 반영해 정규화 후 80종을 확보한다."""
+"""DR-06: BSD·C1·C2 별칭의 매핑과 정규화 후 사전 규모를 검증한다."""
 
 import json
 from importlib.resources import files
@@ -48,6 +48,15 @@ PRIORITY_ALIASES = [
     ("Apache Software License 2.0", "Apache-2.0"),
 ]
 
+# 확충 목록의 나머지 C1과 C2에서 버전 및 LicenseRef 구분을 확인한다.
+ADDITIONAL_ALIASES = [
+    ("LGPLv2+", "LGPL-2.0-or-later"),
+    ("Universal Permissive License (UPL)", "UPL-1.0"),
+    ("Proprietary", "LicenseRef-Proprietary"),
+    ("Free for non-commercial use", "LicenseRef-Proprietary"),
+    ("NVIDIA Proprietary Software", "LicenseRef-NVIDIA-Proprietary"),
+]
+
 
 def test_regular_dictionary_has_at_least_80_distinct_aliases():
     path = files("oss_check") / "data" / "license_aliases.json"
@@ -55,7 +64,7 @@ def test_regular_dictionary_has_at_least_80_distinct_aliases():
     assert len({normalize_license_name(name) for name in aliases}) >= 80
 
 
-@pytest.mark.parametrize(("raw", "expected"), BSD_ALIASES + PRIORITY_ALIASES)
+@pytest.mark.parametrize(("raw", "expected"), BSD_ALIASES + PRIORITY_ALIASES + ADDITIONAL_ALIASES)
 @pytest.mark.parametrize("field", ["license_expression", "license", "classifiers"])
 def test_expanded_alias_identifies_the_documented_license(raw, expected, field):
     value = [f"License :: OSI Approved :: {raw}"] if field == "classifiers" else raw

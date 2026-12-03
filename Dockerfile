@@ -21,5 +21,6 @@ RUN python -m pip install --no-cache-dir .
 RUN useradd --create-home appuser
 USER appuser
 
+# 기본 포트를 문서화한다. 실제 서버 포트는 실행 시 PORT로 정한다.
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "oss_check.web.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "oss_check.web.main"]

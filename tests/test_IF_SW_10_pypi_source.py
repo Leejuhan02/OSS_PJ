@@ -142,3 +142,36 @@ def test_fetch_cache_24_hours(monkeypatch):
     result = adapter.fetch("cached_pkg")
     assert result == {"name": "cached_pkg", "version": "1.0.0"}
     assert call_count == 1
+
+def test_cache_24_hours_respects_maxsize(monkeypatch):
+    """캐시 상한(maxsize) 초과 시 가장 오래된 항목이 퇴출되고 상한을 유지하는지 확인"""
+    from oss_check.adapters.cache import cache_24_hours
+
+    call_count = 0
+
+    class DummyClient:
+        @cache_24_hours(maxsize=2)
+        def fetch(self, package_name):
+            nonlocal call_count
+            call_count += 1
+            return {"name": package_name, "seq": call_count}
+
+    client = DummyClient()
+
+    assert client.fetch("pkg_a") == {"name": "pkg_a", "seq": 1}
+    assert client.fetch("pkg_b") == {"name": "pkg_b", "seq": 2}
+    # pkg_a를 한 번 더 조회해 최근 사용으로 갱신하면 pkg_b가 가장 오래된 항목이 됨
+    assert client.fetch("pkg_a") == {"name": "pkg_a", "seq": 1}
+    assert call_count == 2
+
+    # 상한(2)을 넘는 3번째 패키지 조회 시 가장 오래된 pkg_b가 밀려남
+    assert client.fetch("pkg_c") == {"name": "pkg_c", "seq": 3}
+    assert call_count == 3
+
+    # pkg_a는 아직 캐시에 남아 있어 재호출 시 네트워크(fetch) 미발생
+    assert client.fetch("pkg_a") == {"name": "pkg_a", "seq": 1}
+    assert call_count == 3
+
+    # 퇴출된 pkg_b는 다시 조회 시 새로 호출됨
+    assert client.fetch("pkg_b") == {"name": "pkg_b", "seq": 4}
+    assert call_count == 4

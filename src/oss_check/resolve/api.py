@@ -13,6 +13,9 @@ def _raw_text(raw: str | tuple[str, ...] | None) -> str:
 
 
 # [강의] 클린 아키텍처: R2 내부 결과를 공통 모델로 바꿔 R0·R3에 전달한다.
+# [강의] L08 함수 어노테이션
+#   - 매개변수와 반환 타입을 명시해 PyPI의 `info` 딕셔너리가
+#     공통 `LicenseInfo`로 변환되는 R2 공개 인터페이스를 보여 준다.
 def identify(name: str, info: dict) -> LicenseInfo:
     """FR-LIC-01: 첫 변환 성공 결과를 공통 LicenseInfo로 반환한다.
 

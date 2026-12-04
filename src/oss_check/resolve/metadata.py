@@ -19,6 +19,9 @@ Confidence = Literal["확실", "추정", "미상"]
 
 
 # [강의] 정규표현식: URL과 공백을 정리하되 라이선스 이름을 임의로 추측하지 않는다.
+# [강의] 키워드 전용 인수
+#   - `*` 뒤의 `first_line`은 이름으로만 전달할 수 있다.
+#   - `first_line=False`로 전체 문자열을 처리한다는 의도를 호출부에 드러낸다.
 def normalize_license_name(value: str, *, first_line: bool = True) -> str:
     """FR-LIC-03의 이름 정규화. 구조화된 표현식은 전체 문자열을 보존한다."""
     value = value.strip()
@@ -30,7 +33,10 @@ def normalize_license_name(value: str, *, first_line: bool = True) -> str:
     return re.sub(r"(?:^|\s+)licen[cs]e$", "", value).strip()
 
 
-# [강의] 데이터클래스: 식별 결과와 근거를 수정 불가능한 값 객체로 묶는다.
+# [강의] 객체 참조·가변성
+#   - 근거와 식별 결과의 필드 재할당을 `frozen=True`로 막는다.
+#   - 근거 목록은 튜플로, 각 라이선스 조합은 `frozenset`으로 반환해
+#     만들어진 식별 결과의 내용이 나중에 바뀌지 않도록 한다.
 @dataclass(frozen=True)
 class LicenseEvidence:
     source: Source
@@ -127,6 +133,9 @@ class LicenseResolver:
         text = re.sub(r"https?://[^\s<>\)\]]+", "", text, flags=re.IGNORECASE)
         names = self._names | self._aliases | self._estimated_aliases
         estimated = False
+        # [강의] 일급 함수 / 고차 함수
+        #   - `len` 함수를 고차 함수 `sorted`의 정렬 기준으로 넘긴다.
+        #   - 서로 겹치는 라이선스 이름 중 긴 이름부터 치환을 시도한다.
         for name in sorted(names, key=len, reverse=True):
             if not re.search(r"\b(?:AND|OR|WITH)\b", name, re.IGNORECASE):
                 continue
@@ -183,6 +192,9 @@ class LicenseResolver:
         # [강의] dict: 삽입 순서를 유지하면서 같은 동시 적용 집합을 중복 제거한다.
         return tuple(dict.fromkeys(choices)), estimated
 
+    # [강의] 컬렉션 ABC를 타입 어노테이션에 사용
+    #   - `collections.abc.Mapping`으로 메타데이터의 읽기 인터페이스를 명시한다.
+    #   - 식별기가 `get`으로만 값을 읽으므로 여러 매핑 구현을 받을 수 있다.
     def resolve(self, metadata: Mapping[str, object]) -> LicenseResolution:
         """PyPI 응답의 info 객체를 받는다. 첫 변환 성공 단계에서 반환한다."""
         evidence: list[LicenseEvidence] = []
@@ -230,6 +242,9 @@ class LicenseResolver:
         return LicenseResolution(None, "미상", None, None, tuple(evidence))
 
 
+# [강의] 함수 데코레이터
+#   - `@lru_cache(maxsize=1)`로 인수 없는 함수의 반환 객체를 재사용한다.
+#   - 라이선스 목록과 별칭 사전을 요청마다 다시 읽는 비용을 줄인다.
 @lru_cache(maxsize=1)
 def _default_resolver() -> LicenseResolver:
     """목록은 첫 사용 시 한 번 읽고 프로세스 안에서 재사용한다."""

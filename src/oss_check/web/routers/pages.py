@@ -14,9 +14,12 @@ from starlette.datastructures import FormData, UploadFile
 from starlette.formparsers import MultiPartException
 
 from oss_check.web.forms import InputTooLarge, MAX_INPUT_BYTES, read_form
+from oss_check.web.limits import AnalysisLimit
 
 
 router = APIRouter()
+MAX_CONCURRENT_ANALYSES = 10
+analysis_limit = AnalysisLimit(MAX_CONCURRENT_ANALYSES)
 
 # 실행 폴더가 달라도 web 안의 템플릿을 찾도록 파일 위치를 기준으로 함.
 WEB_DIR = Path(__file__).resolve().parent.parent
@@ -36,6 +39,18 @@ async def home(request: Request) -> HTMLResponse:
 
 @router.post("/analyze", response_class=HTMLResponse)
 async def receive_input(request: Request) -> HTMLResponse:
+    """CR-02 보조·QR-U-03: 웹 분석은 최대 10개만 접수하고 초과 요청은 안내함."""
+    response = await analysis_limit.run(lambda: receive_admitted_input(request))
+    if response is not None:
+        return response
+    response = input_response(
+        request, "현재 분석 요청이 많습니다. 잠시 후 다시 시도해 주세요.", 503,
+    )
+    response.headers["Retry-After"] = "5"
+    return response
+
+
+async def receive_admitted_input(request: Request) -> HTMLResponse:
     """FR-IN-01: 폼 입력을 검증하고 R0 분석 서비스에 전달함."""
     try:
         form = await read_form(request)
